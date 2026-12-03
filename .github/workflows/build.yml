@@ -139,9 +139,11 @@ jobs:
 
           cat > files/etc/uci-defaults/99-vs010-smartdns << 'UCIEOF'
           #!/bin/sh
-          # SmartDNS 预配置：国内组走 119.29.29.29/223.5.5.5，国外组走 8.8.8.8/1.1.1.1
+          # SmartDNS 分流。注意 uci 字段名是 server_group（不是 group），
+          # 域名表走新建 /etc/smartdns/domain-forwarding.list，domain-rule 段只挂组名。
           uci set smartdns.@smartdns[0].enabled='1'
           uci set smartdns.@smartdns[0].port='6053'
+          uci set smartdns.@smartdns[0].auto_set_dnsmasq='0'
           uci set smartdns.@smartdns[0].cache_size='4096'
           uci set smartdns.@smartdns[0].rr_ttl_min='300'
           uci set smartdns.@smartdns[0].serve_expired='1'
@@ -154,29 +156,86 @@ jobs:
           uci set smartdns.@server[-1].name='domestic-223'
           uci set smartdns.@server[-1].ip='223.5.5.5'
           uci set smartdns.@server[-1].type='udp'
+          # 境外两个 DoH：单独进 foreign 组并从默认组排除，防国内服务器回污染 IP
           uci add smartdns server
-          uci set smartdns.@server[-1].name='foreign-google'
-          uci set smartdns.@server[-1].ip='8.8.8.8'
-          uci set smartdns.@server[-1].type='udp'
-          uci set smartdns.@server[-1].group='foreign'
+          uci set smartdns.@server[-1].name='foreign-cf-doh'
+          uci set smartdns.@server[-1].ip='https://1.1.1.1/dns-query'
+          uci set smartdns.@server[-1].type='https'
+          uci set smartdns.@server[-1].server_group='foreign'
+          uci set smartdns.@server[-1].exclude_default_group='1'
           uci add smartdns server
-          uci set smartdns.@server[-1].name='foreign-cloudflare'
-          uci set smartdns.@server[-1].ip='1.1.1.1'
-          uci set smartdns.@server[-1].type='udp'
-          uci set smartdns.@server[-1].group='foreign'
+          uci set smartdns.@server[-1].name='foreign-google-doh'
+          uci set smartdns.@server[-1].ip='https://dns.google/dns-query'
+          uci set smartdns.@server[-1].type='https'
+          uci set smartdns.@server[-1].server_group='foreign'
+          uci set smartdns.@server[-1].exclude_default_group='1'
+          uci add smartdns domain-rule
+          uci set smartdns.@domain-rule[-1].server_group='foreign'
           uci commit smartdns
-          for d in google.com youtube.com googlevideo.com github.com githubusercontent.com openai.com chatgpt.com x.com twitter.com telegram.org wikipedia.org; do
+          # 境外域名表（domain-rule 只认文件，不认单条域名）
+          mkdir -p /etc/smartdns
+          cat > /etc/smartdns/domain-forwarding.list << 'LISTEOF'
+          google.com
+          googleapis.com
+          googlevideo.com
+          gstatic.com
+          ggpht.com
+          gvt1.com
+          youtube.com
+          ytimg.com
+          android.com
+          blogspot.com
+          github.com
+          githubusercontent.com
+          githubassets.com
+          openai.com
+          chatgpt.com
+          oaistatic.com
+          anthropic.com
+          claude.ai
+          x.com
+          twitter.com
+          twimg.com
+          telegram.org
+          t.me
+          telesco.pe
+          whatsapp.com
+          whatsapp.net
+          facebook.com
+          fbcdn.net
+          instagram.com
+          cdninstagram.com
+          netflix.com
+          nflxvideo.net
+          wikipedia.org
+          wikimedia.org
+          mozilla.org
+          cloudflare.com
+          npmjs.com
+          python.org
+          pypi.org
+          huggingface.co
+          docker.com
+          docker.io
+          reddit.com
+          medium.com
+          llvm.org
+          kernel.org
+          LISTEOF
+          # upstream 默认配置自带一条匿名 domain-rule 段，优先复用，没有才新建
+          if ! uci -q set smartdns.@domain-rule[0].server_group='foreign'; then
             uci add smartdns domain-rule
-            uci set smartdns.@domain-rule[-1].domain="$d"
-            uci set smartdns.@domain-rule[-1].group='foreign'
-          done
+            uci set smartdns.@domain-rule[-1].server_group='foreign'
+          fi
+          uci commit smartdns
           /etc/init.d/smartdns enable
+          /etc/init.d/smartdns restart 2>/dev/null || true
           UCIEOF
 
           cat > files/etc/uci-defaults/99-vs010-dnsmasq << 'UCIEOF'
           #!/bin/sh
-          # dnsmasq 上游指向 SmartDNS
-          uci add_list dhcp.@dnsmasq[0].server='127.0.0.1#6053'
+          # dnsmasq 唯一上游指向 SmartDNS（set 覆盖，避免自动配置留下的重复项）
+          uci set dhcp.@dnsmasq[0].server='127.0.0.1#6053'
           uci set dhcp.@dnsmasq[0].noresolv='1'
           uci commit dhcp
           /etc/init.d/dnsmasq restart 2>/dev/null || true
