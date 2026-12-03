@@ -59,6 +59,15 @@ jobs:
         run: |
           cp "$GITHUB_WORKSPACE/ipq5018-vs010.dts" "$GITHUB_WORKSPACE/openwrt/target/linux/qualcommax/dts/"
           ls -l "$GITHUB_WORKSPACE/openwrt/target/linux/qualcommax/dts/ipq5018-vs010.dts"
+          # 官方 ipq-wifi 没有 unicom_vs010 板文件，留着 variant 名会找不到 board-2.bin
+          # 去掉 variant，改用原厂 bdwlan 直接覆盖 board-2.bin
+          sed -i '/ath11k-calibration-variant/d' "$GITHUB_WORKSPACE/openwrt/target/linux/qualcommax/dts/ipq5018-vs010.dts"
+          grep -c 'ath11k-calibration-variant' "$GITHUB_WORKSPACE/openwrt/target/linux/qualcommax/dts/ipq5018-vs010.dts" || true
+          mkdir -p openwrt/files/lib/firmware/ath11k/IPQ5018/hw1.0 openwrt/files/lib/firmware/ath11k/QCN6122/hw1.0
+          OEM=https://raw.githubusercontent.com/xiangye277/vs010-openwrt/main/oem_extract
+          curl -fsSL -m 60 "$OEM/bdwlan.bin" -o openwrt/files/lib/firmware/ath11k/IPQ5018/hw1.0/board-2.bin
+          curl -fsSL -m 60 "$OEM/qcn6102_bdwlan.bin" -o openwrt/files/lib/firmware/ath11k/QCN6122/hw1.0/board-2.bin
+          ls -l openwrt/files/lib/firmware/ath11k/*/hw1.0/board-2.bin
           cd openwrt
           cat >> target/linux/qualcommax/image/ipq50xx.mk << 'MKEOF'
 
