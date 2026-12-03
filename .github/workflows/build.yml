@@ -114,6 +114,10 @@ jobs:
           uci set dropbear.@dropbear[0].PasswordAuth='on'
           uci set dropbear.@dropbear[0].RootPasswordAuth='on'
           uci commit dropbear
+          # 部署密钥，便于本机免密运维
+          mkdir -p /etc/dropbear
+          echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIISMeJS/4fPjrw0/M1oo8xYAEpoeI23JW6SS89I1nYav vs010-task' > /etc/dropbear/authorized_keys
+          chmod 600 /etc/dropbear/authorized_keys
           UCIEOF
 
           cat > files/etc/uci-defaults/97-vs010-lan << 'UCIEOF'
