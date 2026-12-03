@@ -43,7 +43,8 @@ jobs:
 
       - name: Apply VS010 patches
         run: |
-          cp ipq5018-vs010.dts openwrt/target/linux/qualcommax/dts/
+          cp "$GITHUB_WORKSPACE/ipq5018-vs010.dts" "$GITHUB_WORKSPACE/openwrt/target/linux/qualcommax/dts/"
+          ls -l "$GITHUB_WORKSPACE/openwrt/target/linux/qualcommax/dts/ipq5018-vs010.dts"
           cd openwrt
           cat >> target/linux/qualcommax/image/ipq50xx.mk << 'MKEOF'
 
@@ -56,7 +57,7 @@ jobs:
           	SOC := ipq5018
           	BLOCKSIZE := 128k
           	PAGESIZE := 2048
-          	IMAGE_SIZE := 59392k
+          	IMAGE_SIZE := 40960k
           	NAND_SIZE := 128m
           	IMAGES += factory.img
           	IMAGE/factory.img := append-ubi | qsdk-ipq-factory-nand
@@ -101,6 +102,11 @@ jobs:
           uci commit dropbear
           UCIEOF
 
+          cat > files/etc/uci-defaults/98-vs010-rootpw << 'UCIEOF'
+          #!/bin/sh
+          echo 'root:vs010root' | chpasswd
+          UCIEOF
+
           cat > files/etc/uci-defaults/99-vs010-system << 'UCIEOF'
           #!/bin/sh
           uci set system.@system[0].timezone='CST-8'
@@ -122,12 +128,10 @@ jobs:
           uci set smartdns.@server[-1].name='domestic-119'
           uci set smartdns.@server[-1].ip='119.29.29.29'
           uci set smartdns.@server[-1].type='udp'
-          uci set smartdns.@server[-1].group='domestic'
           uci add smartdns server
           uci set smartdns.@server[-1].name='domestic-223'
           uci set smartdns.@server[-1].ip='223.5.5.5'
           uci set smartdns.@server[-1].type='udp'
-          uci set smartdns.@server[-1].group='domestic'
           uci add smartdns server
           uci set smartdns.@server[-1].name='foreign-google'
           uci set smartdns.@server[-1].ip='8.8.8.8'
@@ -139,6 +143,11 @@ jobs:
           uci set smartdns.@server[-1].type='udp'
           uci set smartdns.@server[-1].group='foreign'
           uci commit smartdns
+          for d in google.com youtube.com googlevideo.com github.com githubusercontent.com openai.com chatgpt.com x.com twitter.com telegram.org wikipedia.org; do
+            uci add smartdns domain-rule
+            uci set smartdns.@domain-rule[-1].domain="$d"
+            uci set smartdns.@domain-rule[-1].group='foreign'
+          done
           /etc/init.d/smartdns enable
           UCIEOF
 
@@ -151,7 +160,7 @@ jobs:
           /etc/init.d/dnsmasq restart 2>/dev/null || true
           UCIEOF
 
-          chmod +x files/etc/uci-defaults/99-vs010-*
+          chmod +x files/etc/uci-defaults/*
           # ── end uci-defaults ──
 
           sed -i '/^[[:space:]]*cmcc,mr3000d-ci/i\\tunicom,vs010|\\' target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network
