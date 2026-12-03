@@ -24,14 +24,28 @@ jobs:
 
       - name: Clone OpenWrt
         run: |
-          git clone --depth=1 --single-branch https://github.com/openwrt/openwrt.git
+          # 固定在 2026-06-24 主线（内核 6.12.94）：之后的 6.18 改了 ipq5018 dtsi，
+          # switch/dp1/dp2 标签与 MAC_MODE_SGMII_CHANNEL0 全部消失，本 dts 编不过
+          git init openwrt
+          cd openwrt
+          git remote add origin https://github.com/openwrt/openwrt.git
+          git fetch --depth=1 origin 85e15f34ace3077d960682564119597dd82afea1
+          git checkout FETCH_HEAD
+          git log -1 --oneline
         timeout-minutes: 10
 
       - name: Update feeds
         run: |
           cd openwrt
           ./scripts/feeds update packages luci routing
-        timeout-minutes: 10
+          # feeds 同样固定到同期提交，避免漂移 5 个月的包依赖新内核/新 ubus
+          git -C feeds/packages fetch --depth=1 origin 567e0c125733c25123a149e685ed0c8ce6492472
+          git -C feeds/packages checkout -f FETCH_HEAD
+          git -C feeds/luci fetch --depth=1 origin 8e97e3713d08564d88644c5b1f61939a362a00e5
+          git -C feeds/luci checkout -f FETCH_HEAD
+          git -C feeds/routing fetch --depth=1 origin 6ea029dcc96645836d34dbed56c05e7468916fdc
+          git -C feeds/routing checkout -f FETCH_HEAD
+        timeout-minutes: 15
 
       - name: Install feeds
         run: |
@@ -187,6 +201,7 @@ jobs:
 
       - name: Build OpenWrt
         run: |
+          set -o pipefail
           cd openwrt
           make -j$(nproc) V=s 2>&1 | tee build.log
 
@@ -194,8 +209,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vs010-openwrt-firmware
+          if-no-files-found: error
           path: |
-            openwrt/bin/targets/qualcommax/ipq50xx/*vs010*
+            openwrt/bin/targets/qualcommax/ipq50xx/*vs010*.img
             openwrt/build.log
 
       - name: Show build summary
