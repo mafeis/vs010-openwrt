@@ -102,6 +102,14 @@ jobs:
           uci commit dropbear
           UCIEOF
 
+          cat > files/etc/uci-defaults/97-vs010-lan << 'UCIEOF'
+          #!/bin/sh
+          # 光猫占 192.168.1.1，LAN 保持 192.168.2.1 避免同段
+          uci set network.lan.ipaddr='192.168.2.1'
+          uci set network.lan.netmask='255.255.255.0'
+          uci commit network
+          UCIEOF
+
           cat > files/etc/uci-defaults/98-vs010-rootpw << 'UCIEOF'
           #!/bin/sh
           echo 'root:vs010root' | chpasswd
